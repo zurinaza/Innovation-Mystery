@@ -193,6 +193,45 @@ h1{font-size:clamp(2.5rem,7vw,5.6rem);line-height:.92;margin:.18em 0;letter-spac
   background:#3a1f24;
   color:#fff4f5;
 }
+.selfcheck-summary{
+  margin-top:14px;
+  padding:14px;
+  border-radius:11px;
+  background:#10202a;
+  border:1px solid rgba(214,173,85,.22);
+  color:#eef3f5;
+}
+.selfcheck-grid{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:10px;
+  margin-top:10px;
+}
+.selfcheck-item{
+  padding:12px;
+  border-radius:10px;
+  line-height:1.45;
+  border:1px solid rgba(255,255,255,.08);
+}
+.selfcheck-item.good{
+  background:#183126;
+  color:#effff4;
+  border-left:4px solid #6eb286;
+}
+.selfcheck-item.review{
+  background:#392f1d;
+  color:#fff7df;
+  border-left:4px solid #d6ad55;
+}
+.selfcheck-item.missing{
+  background:#3a1f24;
+  color:#fff4f5;
+  border-left:4px solid #c45e64;
+}
+.selfcheck-item strong{color:#fff}
+@media(max-width:620px){
+  .selfcheck-grid{grid-template-columns:1fr}
+}
 .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
 .sequence{display:grid;gap:8px;margin-top:12px}
 .seq-item{
@@ -335,7 +374,7 @@ th{color:var(--gold2)}
   <div class="topbar">
     <div>
       <div class="brand">THE 6P FILES</div>
-      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Visible Text v7</div>
+      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Guided Self-Check v8</div>
     </div>
     <div class="statusline">
       <span class="pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Demo</span></span>
@@ -1065,7 +1104,8 @@ function renderHomeChallenge(){
         P6: We will know it works when…
       </div>
 
-      <p class="small" style="color:#6f5d3e"><strong>Minimum:</strong> a short meaningful phrase for each P. No paragraph is required.</p>
+      <p class="small" style="color:#6f5d3e"><strong>Minimum:</strong> a short meaningful phrase for each P. No paragraph is required.
+      Use <strong>Check My 6P Reasoning</strong> for guided feedback before sealing the case. The check is advisory because more than one answer can be valid.</p>
       <div class="transfer-grid">
         ${transferField("problem","P1 · Problem","Students are currently unable to…",f.problem)}
         ${transferField("purpose","P2 · Purpose","After the innovation, students should be able to…",f.purpose)}
@@ -1076,9 +1116,11 @@ function renderHomeChallenge(){
       </div>
 
       <div class="controls" style="margin-top:12px">
-        <button onclick="submitTransfer()">🔐 Seal Optional Final Case</button>
-        <button class="secondary" onclick="returnToWorkshopCompletion()">← Back to Workshop Completion</button>
+        <button onclick="run6PSelfCheck()">🕵️ Check My 6P Reasoning</button>
+        <button class="secondary" onclick="submitTransfer()">🔐 Seal Optional Final Case</button>
+        <button class="ghost" onclick="returnToWorkshopCompletion()">← Back to Workshop Completion</button>
       </div>
+      <div id="selfCheckOutput"></div>
       <div id="transferFeedback"></div>
     </div>
   </div>`;
@@ -1088,10 +1130,120 @@ function renderHomeChallenge(){
 function transferField(key,label,ph,val=""){
   return `<div><label>${label}</label><textarea id="tf_${key}" placeholder="${ph}">${escapeHtml(val||"")}</textarea></div>`;
 }
+
+function getTransferValues(){
+  const keys=["problem","purpose","pedagogy","process","product","proof"];
+  const vals={};
+  keys.forEach(k=>{ vals[k]=($("tf_"+k)?.value||"").trim(); });
+  return vals;
+}
+
+function containsAny(text,terms){
+  const t=(text||"").toLowerCase();
+  return terms.some(term=>t.includes(term));
+}
+
+function evaluate6PField(key,text){
+  const t=(text||"").trim();
+  if(t.length<5){
+    return {status:"missing",title:"Needs an answer",tip:"Add one short meaningful phrase."};
+  }
+
+  const rules={
+    problem:{
+      terms:["student","students","unable","cannot","can't","struggle","difficulty","difficult","weak","poor","low","lack","depend","rely","participat","apply","explain","understand","reason","teamwork","prepare"],
+      good:"This identifies a student learning difficulty or gap.",
+      tip:"State what students currently cannot do, rather than naming a tool or activity."
+    },
+    purpose:{
+      terms:["able to","improve","develop","enhance","increase","strengthen","demonstrate","analyse","analyze","apply","explain","justify","evaluate","create","independent","critical","capab"],
+      good:"This describes an intended change in student capability.",
+      tip:"Describe what students should be able to do after the innovation."
+    },
+    pedagogy:{
+      terms:["problem-based","pbl","project-based","case-based","case study","active learning","peer","collaborative","cooperative","flipped","inquiry","experiential","simulation","discussion","team-based","gamif","role play","role-play","challenge-based","design thinking","because","helps students"],
+      good:"A plausible learning approach or mechanism is identified.",
+      tip:"Name a teaching/learning approach and, ideally, why it fits the learning problem."
+    },
+    process:{
+      terms:["first","then","next","followed","finally","before","after","→","->","feedback","revise","revision","reflect","reflection","discuss","analyse","analyze","present","defend","sequence","step"],
+      good:"This shows a learning sequence or progression.",
+      tip:"Show what happens in order, for example: first → then → feedback → revision."
+    },
+    product:{
+      terms:["activity","module","intervention","studio","game","simulation","case","task","project","platform","lesson","workshop","tool","resource","experience","system","AI-supported","ai-supported","prototype","learning design"],
+      good:"This describes the actual learning intervention/product.",
+      tip:"Name what students will actually experience, use, or do."
+    },
+    proof:{
+      terms:["pre","post","pre/post","assessment","rubric","score","performance","clo","outcome","student work","reflection","survey","feedback","analytics","measure","evidence","compare","comparison","observation","achievement","test","quality"],
+      good:"This includes a plausible way to gather evidence of impact.",
+      tip:"Include evidence of learning such as performance, student work, CLO achievement, rubric scores, or pre/post comparison."
+    }
+  };
+
+  const r=rules[key];
+  const aligned=containsAny(t,r.terms);
+
+  if(aligned){
+    return {status:"good",title:"Looks aligned",tip:r.good};
+  }
+
+  // Generous fallback: substantial short answer is not declared "wrong",
+  // but asks the participant to review alignment.
+  if(t.length>=12){
+    return {status:"review",title:"Review alignment",tip:r.tip};
+  }
+
+  return {status:"review",title:"Could be clearer",tip:r.tip};
+}
+
+function run6PSelfCheck(){
+  const vals=getTransferValues();
+  const labels={
+    problem:"P1 · Problem",
+    purpose:"P2 · Purpose",
+    pedagogy:"P3 · Pedagogy",
+    process:"P4 · Process",
+    product:"P5 · Product",
+    proof:"P6 · Proof"
+  };
+
+  const results=Object.keys(labels).map(k=>({key:k,...evaluate6PField(k,vals[k])}));
+  const good=results.filter(r=>r.status==="good").length;
+  const missing=results.filter(r=>r.status==="missing").length;
+
+  let headline="";
+  if(good===6){
+    headline="✅ All six responses appear aligned with the 6P framework.";
+  }else if(missing>0){
+    headline=`🧩 ${missing} P${missing>1?"s":""} still need an answer.`;
+  }else{
+    headline=`🕵️ ${good}/6 responses clearly show the expected 6P function. Review the highlighted items if you want to strengthen the case.`;
+  }
+
+  $("selfCheckOutput").innerHTML=`
+    <div class="selfcheck-summary">
+      <strong>${headline}</strong>
+      <p class="small" style="margin:6px 0 0">This is a guided self-check, not an automatic right/wrong marking system. Different teaching contexts can produce different valid solutions.</p>
+      <div class="selfcheck-grid">
+        ${results.map(r=>`
+          <div class="selfcheck-item ${r.status}">
+            <strong>${labels[r.key]} — ${r.title}</strong><br>
+            <span>${r.tip}</span>
+          </div>`).join("")}
+      </div>
+    </div>`;
+  $("selfCheckOutput").scrollIntoView({behavior:"smooth",block:"nearest"});
+  sfx(good>=4?"good":"clue");
+  return results;
+}
+
 function submitTransfer(){
   const keys=["problem","purpose","pedagogy","process","product","proof"];
-  const vals={};let complete=0;
-  keys.forEach(k=>{vals[k]=$("tf_"+k).value.trim();if(vals[k].length>=5)complete++});
+  const vals=getTransferValues();let complete=0;
+  keys.forEach(k=>{if(vals[k].length>=5)complete++});
+  const review=run6PSelfCheck();
   state.finalTransfer=vals;
   if(complete<6){
     $("transferFeedback").innerHTML=`<div class="feedback bad">The file is incomplete. ${complete}/6 Ps have an answer. A short phrase is enough—just make sure every P has something meaningful.</div>`;
@@ -1099,7 +1251,7 @@ function submitTransfer(){
   }
   if(state.status!=="case closed")state.score+=120;
   state.status="workshop complete · optional final case solved";state.workshopClosed=true;saveState();sfx("good");renderTopOnly();
-  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six short 6P responses have been saved and are now visible on the Chief Inspector dashboard. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
+  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six 6P responses have been saved and are now visible on the Chief Inspector dashboard. The guided check supports reflection but does not declare one single “correct” solution. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
 }
 
 /* ------------------ SUPABASE ------------------ */

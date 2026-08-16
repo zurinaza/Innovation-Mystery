@@ -319,7 +319,7 @@ th{color:var(--gold2)}
   <div class="topbar">
     <div>
       <div class="brand">THE 6P FILES</div>
-      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Resilient Live v4</div>
+      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Workshop Finish v5</div>
     </div>
     <div class="statusline">
       <span class="pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Demo</span></span>
@@ -570,7 +570,7 @@ const newState = () => ({
   completed:[],attempts:[0,0,0,0,0,0],evidence:[[],[],[],[],[],[]],
   timerSeconds:180,caseStart:[null,null,null,null,null,null],sound:true,
   seqOrder:[3,0,5,1,4,2],selectedProof:[],builder:{},finalTransfer:{},
-  status:"investigating",lastCase:null
+  status:"investigating",lastCase:null,homeChallengeOpen:false,workshopClosed:false
 });
 let state = newState();
 let selectedAvatar="holmes";
@@ -944,35 +944,130 @@ function solveCase(i,msg){
     const attempts=Math.max(1,state.attempts[i]||1),accuracy=Math.max(35,100-(attempts-1)*12);
     state.score+=accuracy+timerBonus(i);
   }
-  state.status=state.completed.length===6?"transfer challenge":"investigating";
+  state.status=state.completed.length===6?"workshop complete":"investigating";
   saveState();stopTimer();sfx("unlock");
   feedback(`<strong>🔓 ${CASES[i].principle} RECOVERED.</strong><br>${msg}<br><br><strong>${CASES[i].p} — ${CASES[i].principle}</strong> is now filed on the investigation board.`,true);
   setTimeout(()=>renderGame(),600);
 }
 function renderFinal(){
+  if(state.homeChallengeOpen){
+    renderHomeChallenge();
+    return;
+  }
+
+  $("finalZone").innerHTML=`<div class="final">
+    <div class="medal">🏆</div>
+    <div class="small">SCOTLAND YARD · EDUCATION DIVISION</div>
+    <h2>WORKSHOP MISSION COMPLETE</h2>
+    <p class="lead">You have recovered all six principles of meaningful teaching innovation.</p>
+    <div class="chain">PROBLEM → PURPOSE → PEDAGOGY → PROCESS → PRODUCT → PROOF</div>
+
+    <div class="evidence" style="transform:none;max-width:760px;margin:22px auto;text-align:left">
+      <strong>Chief Inspector's Debrief</strong><br><br>
+      A teaching innovation becomes defensible when the six Ps are connected—not when technology is simply added to a course.
+      Your workshop investigation is now officially complete.
+    </div>
+
+    <p><strong>Workshop score: ${state.score}</strong></p>
+
+    <div class="controls" style="justify-content:center;margin-top:20px">
+      <button class="success" onclick="closeTodaysInvestigation()">🏆 Close Today's Investigation</button>
+      <button class="secondary" onclick="openHomeChallenge()">🏠 Take the Final Case Home</button>
+    </div>
+
+    <p class="small" style="margin-top:18px">
+      The take-home case is optional. You can apply the 6P framework later to a real teaching problem from your own course.
+    </p>
+  </div>`;
+  show("finalZone");
+}
+
+function closeTodaysInvestigation(){
+  state.workshopClosed=true;
+  state.homeChallengeOpen=false;
+  state.status="workshop complete";
+  saveState();
+  sfx("good");
+
+  $("finalZone").innerHTML=`<div class="final">
+    <div class="medal">🎖️</div>
+    <h2>CASE CLOSED</h2>
+    <p class="lead"><strong>${escapeHtml(state.team)}</strong> has successfully completed The 6P Files workshop investigation.</p>
+    <div class="chain">PROBLEM → PURPOSE → PEDAGOGY → PROCESS → PRODUCT → PROOF</div>
+    <div class="evidence" style="transform:none;max-width:700px;margin:22px auto;text-align:left">
+      <strong>Key takeaway</strong><br><br>
+      Start with the learning problem. Define the purpose. Select a pedagogy that can produce the intended learning.
+      Design the process. Build the product. Then gather proof that learning actually improved.
+    </div>
+    <p><strong>Final workshop score: ${state.score}</strong></p>
+    <div class="controls" style="justify-content:center">
+      <button class="secondary" onclick="openHomeChallenge()">🏠 Optional: Take the Final Case Home</button>
+      <button class="ghost" onclick="document.getElementById('finalZone').scrollIntoView({behavior:'smooth'})">✓ Investigation Complete</button>
+    </div>
+  </div>`;
+  show("finalZone");
+}
+
+function openHomeChallenge(){
+  state.homeChallengeOpen=true;
+  state.status=state.workshopClosed ? "workshop complete · home challenge" : "home challenge";
+  saveState();
+  renderHomeChallenge();
+  $("finalZone").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function returnToWorkshopCompletion(){
+  state.homeChallengeOpen=false;
+  state.status=state.workshopClosed ? "workshop complete" : "workshop complete";
+  saveState();
+  renderFinal();
+  $("finalZone").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function renderHomeChallenge(){
   const scenario=transferScenarios[avatars.findIndex(a=>a.id===state.avatar)%transferScenarios.length];
   const f=state.finalTransfer||{};
+
   $("finalZone").innerHTML=`<div class="final">
-    <div class="medal">🗝️</div><h2>THE SIX FILES ARE OPEN</h2>
-    <div class="chain">PROBLEM → PURPOSE → PEDAGOGY → PROCESS → PRODUCT → PROOF</div>
-    <p>You have solved the original mystery. Now prove that you can transfer the 6P logic to a new case.</p>
+    <div class="medal">🏠</div>
+    <div class="small">OPTIONAL EXTENSION · COMPLETE AFTER THE WORKSHOP</div>
+    <h2>THE FINAL CASE</h2>
+    <p class="lead">Apply the complete 6P framework to a teaching problem. You may use the assigned mystery below, or adapt the prompts to a genuine problem from your own class.</p>
+
     <div class="transfer">
-      <div class="small" style="color:#6f5d3e">FINAL CASE · ASSIGNED TO ${escapeHtml(state.team.toUpperCase())}</div>
-      <h3>${scenario.title}</h3><p>${scenario.text}</p>
-      <div class="transfer-grid">
-        ${transferField("problem","P1 · Problem","What is the evidenced learning problem?",f.problem)}
-        ${transferField("purpose","P2 · Purpose","What learning change should occur?",f.purpose)}
-        ${transferField("pedagogy","P3 · Pedagogy","Which learning mechanism fits, and why?",f.pedagogy)}
-        ${transferField("process","P4 · Process","What sequence will students experience?",f.process)}
-        ${transferField("product","P5 · Product","What is the resulting learning intervention?",f.product)}
-        ${transferField("proof","P6 · Proof","What evidence will demonstrate impact?",f.proof)}
+      <div class="small" style="color:#6f5d3e">TAKE-HOME CASE · ASSIGNED TO ${escapeHtml(state.team.toUpperCase())}</div>
+      <h3>${scenario.title}</h3>
+      <p>${scenario.text}</p>
+
+      <div class="notice" style="background:#f4e9cf;color:#4a3c28;border-color:#b99b64;margin-bottom:12px">
+        <strong>Use these sentence starters if helpful:</strong><br>
+        P1: Students are currently unable to…<br>
+        P2: After the innovation, students should be able to…<br>
+        P3: We will use ___ because it helps students to…<br>
+        P4: First students will…, then…, followed by…<br>
+        P5: Our teaching innovation will be…<br>
+        P6: We will know it works when…
       </div>
-      <button style="margin-top:12px" onclick="submitTransfer()">Seal Final Case File</button>
+
+      <div class="transfer-grid">
+        ${transferField("problem","P1 · Problem","Students are currently unable to…",f.problem)}
+        ${transferField("purpose","P2 · Purpose","After the innovation, students should be able to…",f.purpose)}
+        ${transferField("pedagogy","P3 · Pedagogy","We will use ___ because it helps students to…",f.pedagogy)}
+        ${transferField("process","P4 · Process","First students will…, then…, followed by…",f.process)}
+        ${transferField("product","P5 · Product","Our teaching innovation will be…",f.product)}
+        ${transferField("proof","P6 · Proof","We will know it works when…",f.proof)}
+      </div>
+
+      <div class="controls" style="margin-top:12px">
+        <button onclick="submitTransfer()">🔐 Seal Optional Final Case</button>
+        <button class="secondary" onclick="returnToWorkshopCompletion()">← Back to Workshop Completion</button>
+      </div>
       <div id="transferFeedback"></div>
     </div>
   </div>`;
   show("finalZone");
 }
+
 function transferField(key,label,ph,val=""){
   return `<div><label>${label}</label><textarea id="tf_${key}" placeholder="${ph}">${escapeHtml(val||"")}</textarea></div>`;
 }
@@ -986,8 +1081,8 @@ function submitTransfer(){
     saveState();return;
   }
   if(state.status!=="case closed")state.score+=120;
-  state.status="case closed";saveState();sfx("good");renderTopOnly();
-  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏆 CASE CLOSED.</strong> Your six-part transfer response has been sent to the Chief Inspector dashboard for debriefing. Final score: ${state.score}.</div>`;
+  state.status="workshop complete · optional final case solved";state.workshopClosed=true;saveState();sfx("good");renderTopOnly();
+  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six-part take-home response is complete and available to the Chief Inspector dashboard. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
 }
 
 /* ------------------ SUPABASE ------------------ */

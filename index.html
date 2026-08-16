@@ -319,7 +319,7 @@ th{color:var(--gold2)}
   <div class="topbar">
     <div>
       <div class="brand">THE 6P FILES</div>
-      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Workshop Finish v5</div>
+      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Short Answer v6</div>
     </div>
     <div class="statusline">
       <span class="pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Demo</span></span>
@@ -1032,7 +1032,7 @@ function renderHomeChallenge(){
     <div class="medal">🏠</div>
     <div class="small">OPTIONAL EXTENSION · COMPLETE AFTER THE WORKSHOP</div>
     <h2>THE FINAL CASE</h2>
-    <p class="lead">Apply the complete 6P framework to a teaching problem. You may use the assigned mystery below, or adapt the prompts to a genuine problem from your own class.</p>
+    <p class="lead">Apply the complete 6P framework to a teaching problem. Short answers are acceptable—one brief phrase or one short sentence for each P is enough.</p>
 
     <div class="transfer">
       <div class="small" style="color:#6f5d3e">TAKE-HOME CASE · ASSIGNED TO ${escapeHtml(state.team.toUpperCase())}</div>
@@ -1040,7 +1040,7 @@ function renderHomeChallenge(){
       <p>${scenario.text}</p>
 
       <div class="notice" style="background:#f4e9cf;color:#4a3c28;border-color:#b99b64;margin-bottom:12px">
-        <strong>Use these sentence starters if helpful:</strong><br>
+        <strong>Short answers are fine.</strong> One phrase or one short sentence per P is enough.<br><br><strong>Use these sentence starters if helpful:</strong><br>
         P1: Students are currently unable to…<br>
         P2: After the innovation, students should be able to…<br>
         P3: We will use ___ because it helps students to…<br>
@@ -1049,6 +1049,7 @@ function renderHomeChallenge(){
         P6: We will know it works when…
       </div>
 
+      <p class="small" style="color:#6f5d3e"><strong>Minimum:</strong> a short meaningful phrase for each P. No paragraph is required.</p>
       <div class="transfer-grid">
         ${transferField("problem","P1 · Problem","Students are currently unable to…",f.problem)}
         ${transferField("purpose","P2 · Purpose","After the innovation, students should be able to…",f.purpose)}
@@ -1074,15 +1075,15 @@ function transferField(key,label,ph,val=""){
 function submitTransfer(){
   const keys=["problem","purpose","pedagogy","process","product","proof"];
   const vals={};let complete=0;
-  keys.forEach(k=>{vals[k]=$("tf_"+k).value.trim();if(vals[k].length>=18)complete++});
+  keys.forEach(k=>{vals[k]=$("tf_"+k).value.trim();if(vals[k].length>=5)complete++});
   state.finalTransfer=vals;
   if(complete<6){
-    $("transferFeedback").innerHTML=`<div class="feedback bad">The file is incomplete. ${complete}/6 Ps contain a sufficiently developed response.</div>`;
+    $("transferFeedback").innerHTML=`<div class="feedback bad">The file is incomplete. ${complete}/6 Ps have an answer. A short phrase is enough—just make sure every P has something meaningful.</div>`;
     saveState();return;
   }
   if(state.status!=="case closed")state.score+=120;
   state.status="workshop complete · optional final case solved";state.workshopClosed=true;saveState();sfx("good");renderTopOnly();
-  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six-part take-home response is complete and available to the Chief Inspector dashboard. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
+  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six short 6P responses are complete and available to the Chief Inspector dashboard. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
 }
 
 /* ------------------ SUPABASE ------------------ */

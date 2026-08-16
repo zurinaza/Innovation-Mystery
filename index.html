@@ -305,12 +305,9 @@ th{color:var(--gold2)}
           </div>
         </div>
         <button onclick="startInvestigation()">🔎 Accept the Case</button>
-        <div class="two">
-          <button class="secondary" onclick="openChiefInspector()">🎩 Chief Inspector</button>
-          <button class="ghost" onclick="openSettings()">⚙ Live Setup</button>
-        </div>
-        <div class="notice">
-          <strong>Demo-ready:</strong> leave the session code blank and the game runs locally. Connect Supabase later for live multi-team monitoring.
+        <button class="secondary" onclick="openChiefInspector()">🎩 Chief Inspector / Facilitator</button>
+        <div class="notice" id="landingConnectionNote">
+          <strong>Workshop mode:</strong> scan the facilitator QR code or enter the live session code. Supabase connects automatically on every device.
         </div>
       </div>
     </div>
@@ -322,7 +319,7 @@ th{color:var(--gold2)}
   <div class="topbar">
     <div>
       <div class="brand">THE 6P FILES</div>
-      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span></div>
+      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Auto-Supabase v3</div>
     </div>
     <div class="statusline">
       <span class="pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Demo</span></span>
@@ -353,7 +350,6 @@ th{color:var(--gold2)}
     <div class="statusline">
       <span class="pill"><span id="dashLiveDot" class="live-dot"></span><span id="dashMode">Local demo</span></span>
       <button class="tiny ghost" onclick="backHome()">← Home</button>
-      <button class="tiny secondary" onclick="openSettings()">⚙ Setup</button>
     </div>
   </div>
 
@@ -453,15 +449,11 @@ th{color:var(--gold2)}
 
 <div id="settingsModal" class="modal hidden">
   <div class="modal-card">
-    <h2>Live Workshop Setup</h2>
-    <p class="small">Enter your Supabase project details. These are stored only in this browser. Use a public/publishable client key, never a service-role secret.</p>
+    <h2>Supabase Connection</h2>
+    <p class="small">This deployed version is already configured to connect automatically to the workshop database. Participants do not need to enter any Supabase information.</p>
     <div class="form-stack">
-      <div><label>Supabase project URL</label><input id="sbUrl" placeholder="https://YOUR-PROJECT.supabase.co"></div>
-      <div><label>Supabase publishable / anon client key</label><textarea id="sbKey" placeholder="sb_publishable_... or anon client key"></textarea></div>
-      <div class="two">
-        <button onclick="saveSupabaseSettings()">Connect Supabase</button>
-        <button class="secondary" onclick="closeSettings()">Close</button>
-      </div>
+      <div class="notice"><strong>Automatic connection enabled.</strong><br>All devices use the same workshop Supabase project embedded in this site.</div>
+      <button class="secondary" onclick="closeSettings()">Close</button>
       <div id="connectionStatus" class="notice">Not connected.</div>
       <div class="divider"></div>
       <h3>One-time database setup</h3>
@@ -988,7 +980,12 @@ function submitTransfer(){
 
 /* ------------------ SUPABASE ------------------ */
 function loadSbSettings(){
-  try{return JSON.parse(localStorage.getItem(LS_SB)||"null")}catch(e){return null}
+  // Browser-safe public Supabase configuration for this workshop game.
+  // NEVER place a service-role or sb_secret_ key here.
+  return {
+    url: "https://rwufjctvrnvchvbvlzum.supabase.co",
+    key: "sb_publishable_WT75LkeLrG94rquQWT6a_A_lcGuyDzA"
+  };
 }
 async function connectSupabase(){
   const cfg=loadSbSettings();
@@ -1006,26 +1003,29 @@ async function connectSupabase(){
   }
 }
 async function openSettings(){
-  const cfg=loadSbSettings()||{};
-  $("sbUrl").value=cfg.url||"";$("sbKey").value=cfg.key||"";
-  $("connectionStatus").textContent=sb?"Connected to Supabase.":"Not connected.";
+  $("connectionStatus").textContent=sb
+    ?"✅ Connected automatically to the workshop Supabase project."
+    :"Connecting to the workshop Supabase project…";
   show("settingsModal");
+  if(!sb){
+    const ok=await connectSupabase();
+    $("connectionStatus").textContent=ok
+      ?"✅ Connected automatically to the workshop Supabase project."
+      :"❌ Automatic connection failed. Check network access and Supabase project status.";
+  }
 }
 function closeSettings(){hide("settingsModal")}
 async function saveSupabaseSettings(){
-  const url=$("sbUrl").value.trim(),key=$("sbKey").value.trim();
-  if(!url||!key){$("connectionStatus").textContent="Enter both the project URL and publishable/anon client key.";return}
-  localStorage.setItem(LS_SB,JSON.stringify({url,key}));
-  $("connectionStatus").textContent="Connecting…";
   const ok=await connectSupabase();
-  $("connectionStatus").textContent=ok?"✅ Connected. Anonymous workshop identity created/loaded.":"❌ Connection failed. Check URL/key, anonymous sign-ins and network access.";
-  if(ok)sfx("good");
+  $("connectionStatus").textContent=ok
+    ?"✅ Connected automatically to the workshop Supabase project."
+    :"❌ Connection failed.";
 }
 function downloadSetupReminder(){
   alert("Setup checklist:\\n\\n1. Create a Supabase project.\\n2. Open SQL Editor and run supabase_setup.sql included with this game.\\n3. Authentication → Providers → enable Anonymous Sign-Ins.\\n4. Copy Project URL and publishable/anon client key into Live Setup.\\n5. Chief Inspector creates a workshop session.\\n6. Participants join using the session code or link.");
 }
 async function joinLiveSession(code){
-  if(!sb){const ok=await connectSupabase();if(!ok){toast("Supabase is not connected. Use Live Setup first, or leave session code blank.");return false}}
+  if(!sb){const ok=await connectSupabase();if(!ok){toast("Could not connect to the workshop server. Check your internet connection and try again.");return false}}
   try{
     const {data:sess,error}=await sb.from("game_sessions").select("*").eq("session_code",code).single();
     if(error||!sess){toast("Live session not found.");return false}
@@ -1107,7 +1107,7 @@ async function openChiefInspector(){
   show("sessionCreator");hide("sessionActive");refreshDashboardLocal();
 }
 async function createLiveSession(){
-  if(!sb){const ok=await connectSupabase();if(!ok){toast("Connect Supabase in Live Setup first.");openSettings();return}}
+  if(!sb){const ok=await connectSupabase();if(!ok){toast("Could not connect to the workshop server. Check your internet connection.");return}}
   const code=generateCode(),title=$("sessionTitle").value.trim()||"6P Innovation Workshop";
   const row={session_code:code,title,facilitator_id:sbUser.id,control_state:{paused:false,message:"",nonce:0,leaderboardVisible:false,unlockThrough:0,revealNonce:0,forceFinal:false},created_at:nowISO()};
   const {data,error}=await sb.from("game_sessions").insert(row).select().single();
@@ -1280,7 +1280,14 @@ document.addEventListener("DOMContentLoaded",async()=>{
   renderAvatars();loadState();
   const qs=new URLSearchParams(location.search),sess=qs.get("session");
   if(sess)$("joinCode").value=sess.toUpperCase();
-  await connectSupabase();
+
+  const ok=await connectSupabase();
+  const note=$("landingConnectionNote");
+  if(note){
+    note.innerHTML=ok
+      ? "<strong>✅ Workshop server ready.</strong> Scan the facilitator QR code or enter the live session code. No Supabase setup is needed on participant devices."
+      : "<strong>⚠ Workshop server unavailable.</strong> Check internet access, then refresh this page.";
+  }
 });
 </script>
 </body>

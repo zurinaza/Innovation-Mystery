@@ -174,9 +174,25 @@ h1{font-size:clamp(2.5rem,7vw,5.6rem);line-height:.92;margin:.18em 0;letter-spac
 .option.selected{outline:2px solid var(--gold);background:#344755}
 .option.correct{background:#315d43;outline:2px solid #7abd93}
 .option.wrong{background:#6a2d33;animation:shake .25s}
-.feedback{padding:13px 14px;margin-top:12px;border-radius:10px;background:#1c2b35;line-height:1.52}
-.feedback.good{border-left:4px solid #6eb286}
-.feedback.bad{border-left:4px solid #c45e64}
+.feedback{
+  padding:13px 14px;
+  margin-top:12px;
+  border-radius:10px;
+  background:#1c2b35;
+  line-height:1.52;
+  color:#f3f6f8;
+}
+.feedback strong{color:#ffffff}
+.feedback.good{
+  border-left:4px solid #6eb286;
+  background:#183126;
+  color:#f3fff7;
+}
+.feedback.bad{
+  border-left:4px solid #c45e64;
+  background:#3a1f24;
+  color:#fff4f5;
+}
 .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
 .sequence{display:grid;gap:8px;margin-top:12px}
 .seq-item{
@@ -319,7 +335,7 @@ th{color:var(--gold2)}
   <div class="topbar">
     <div>
       <div class="brand">THE 6P FILES</div>
-      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Short Answer v6</div>
+      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Visible Text v7</div>
     </div>
     <div class="statusline">
       <span class="pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Demo</span></span>
@@ -1083,7 +1099,7 @@ function submitTransfer(){
   }
   if(state.status!=="case closed")state.score+=120;
   state.status="workshop complete · optional final case solved";state.workshopClosed=true;saveState();sfx("good");renderTopOnly();
-  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six short 6P responses are complete and available to the Chief Inspector dashboard. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
+  $("transferFeedback").innerHTML=`<div class="feedback good"><strong>🏠 OPTIONAL FINAL CASE SEALED.</strong> Your six short 6P responses have been saved and are now visible on the Chief Inspector dashboard. Your workshop had already been completed after P6. Score: ${state.score}.</div>`;
 }
 
 /* ------------------ SUPABASE ------------------ */

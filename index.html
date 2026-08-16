@@ -319,7 +319,7 @@ th{color:var(--gold2)}
   <div class="topbar">
     <div>
       <div class="brand">THE 6P FILES</div>
-      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Auto-Supabase v3</div>
+      <div class="small"><span id="avatarTop"></span> <strong id="teamTop"></strong> · <span id="sessionTop">LOCAL CASE</span> · Resilient Live v4</div>
     </div>
     <div class="statusline">
       <span class="pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Demo</span></span>
@@ -372,9 +372,21 @@ th{color:var(--gold2)}
     <div class="panel">
       <h2>Session Control</h2>
       <div id="sessionCreator">
+        <div id="facConnectionPanel" class="notice" style="margin-bottom:12px">
+          <strong id="facConnectionTitle">Connecting to workshop database…</strong>
+          <div id="facConnectionDetail" class="small" style="margin-top:5px">Please wait.</div>
+          <div id="facCredentials" class="hidden" style="margin-top:12px">
+            <label>Supabase Project URL</label>
+            <input id="facSbUrl" placeholder="https://YOUR-PROJECT.supabase.co">
+            <label style="display:block;margin-top:8px">Supabase Publishable Key</label>
+            <textarea id="facSbKey" placeholder="sb_publishable_..."></textarea>
+            <button style="margin-top:8px;width:100%" onclick="facilitatorConnect()">Connect Workshop Database</button>
+          </div>
+        </div>
         <label>Workshop session title</label>
         <input id="sessionTitle" value="Innovation in Teaching & Learning Workshop">
-        <button style="margin-top:9px;width:100%" onclick="createLiveSession()">Create Live Session</button>
+        <button id="createSessionBtn" style="margin-top:9px;width:100%" onclick="createLiveSession()">Create Live Session</button>
+        <div id="createSessionError" class="feedback bad hidden" style="margin-top:10px"></div>
       </div>
       <div id="sessionActive" class="hidden">
         <div class="small" style="text-align:center">PARTICIPANT JOIN CODE</div>
@@ -980,26 +992,67 @@ function submitTransfer(){
 
 /* ------------------ SUPABASE ------------------ */
 function loadSbSettings(){
-  // Browser-safe public Supabase configuration for this workshop game.
-  // NEVER place a service-role or sb_secret_ key here.
+  // Priority 1: exact facilitator/QR-provided settings saved in this browser.
+  try{
+    const saved=JSON.parse(localStorage.getItem(LS_SB)||"null");
+    if(saved?.url&&saved?.key)return saved;
+  }catch(e){}
+
+  // Priority 2: browser-safe fallback values.
   return {
     url: "https://rwufjctvrnvchvbvlzum.supabase.co",
     key: "sb_publishable_WT75LkeLrG94rquQWT6a_A_lcGuyDzA"
   };
 }
-async function connectSupabase(){
+let lastSupabaseError="";
+async function connectSupabase(force=false){
   const cfg=loadSbSettings();
-  if(!cfg?.url||!cfg?.key||!window.supabase)return false;
+  lastSupabaseError="";
+  if(!cfg?.url||!cfg?.key){
+    lastSupabaseError="Supabase Project URL or Publishable Key is missing.";
+    return false;
+  }
+  if(!window.supabase){
+    lastSupabaseError="The Supabase JavaScript library did not load. A network/content blocker may be blocking cdn.jsdelivr.net.";
+    return false;
+  }
+
   try{
-    sb=window.supabase.createClient(cfg.url,cfg.key);
-    let {data:{user}}=await sb.auth.getUser();
+    if(!sb || force){
+      sb=window.supabase.createClient(cfg.url.replace(/\/$/,""),cfg.key,{
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}
+      });
+    }
+
+    // Prefer a locally stored session. This avoids creating unnecessary anonymous users.
+    const sessionResult=await sb.auth.getSession();
+    if(sessionResult.error)throw sessionResult.error;
+
+    let user=sessionResult.data?.session?.user||null;
     if(!user){
       const res=await sb.auth.signInAnonymously();
-      if(res.error)throw res.error;user=res.data.user;
+      if(res.error)throw res.error;
+      user=res.data?.user||res.data?.session?.user||null;
     }
-    sbUser=user;return true;
+    if(!user)throw new Error("Supabase authenticated, but no workshop user identity was returned.");
+
+    sbUser=user;
+
+    // Validate database reachability and RLS with a harmless read.
+    const probe=await sb.from("game_sessions").select("session_code").limit(1);
+    if(probe.error)throw probe.error;
+
+    return true;
   }catch(e){
-    console.error(e);sb=null;sbUser=null;return false;
+    console.error("Supabase connection error:",e);
+    lastSupabaseError=[
+      e?.message,
+      e?.details,
+      e?.hint,
+      e?.code ? `Code: ${e.code}` : ""
+    ].filter(Boolean).join(" · ") || String(e);
+    sb=null;sbUser=null;
+    return false;
   }
 }
 async function openSettings(){
@@ -1015,6 +1068,43 @@ async function openSettings(){
   }
 }
 function closeSettings(){hide("settingsModal")}
+async function facilitatorConnect(){
+  const url=$("facSbUrl")?.value.trim();
+  const key=$("facSbKey")?.value.trim();
+  if(!url||!key){
+    updateFacConnection(false,"Enter both the Project URL and Publishable Key.");
+    return;
+  }
+  localStorage.setItem(LS_SB,JSON.stringify({url,key}));
+  sb=null;sbUser=null;
+  updateFacConnection(null,"Connecting…");
+  const ok=await connectSupabase(true);
+  updateFacConnection(ok, ok ? "Workshop database connected." : lastSupabaseError);
+}
+
+function updateFacConnection(ok,detail=""){
+  const title=$("facConnectionTitle"), info=$("facConnectionDetail"), creds=$("facCredentials"), btn=$("createSessionBtn");
+  if(!title)return;
+  if(ok===true){
+    title.textContent="✅ Workshop database connected";
+    info.textContent=detail||"Ready to create a live session.";
+    creds?.classList.add("hidden");
+    if(btn)btn.disabled=false;
+  }else if(ok===false){
+    title.textContent="❌ Workshop database not connected";
+    info.textContent=detail||lastSupabaseError||"Connection failed.";
+    creds?.classList.remove("hidden");
+    const cfg=loadSbSettings();
+    if($("facSbUrl")&&!$("facSbUrl").value)$("facSbUrl").value=cfg?.url||"";
+    if($("facSbKey")&&!$("facSbKey").value)$("facSbKey").value=cfg?.key||"";
+    if(btn)btn.disabled=true;
+  }else{
+    title.textContent="Connecting to workshop database…";
+    info.textContent=detail||"Please wait.";
+    if(btn)btn.disabled=true;
+  }
+}
+
 async function saveSupabaseSettings(){
   const ok=await connectSupabase();
   $("connectionStatus").textContent=ok
@@ -1025,7 +1115,7 @@ function downloadSetupReminder(){
   alert("Setup checklist:\\n\\n1. Create a Supabase project.\\n2. Open SQL Editor and run supabase_setup.sql included with this game.\\n3. Authentication → Providers → enable Anonymous Sign-Ins.\\n4. Copy Project URL and publishable/anon client key into Live Setup.\\n5. Chief Inspector creates a workshop session.\\n6. Participants join using the session code or link.");
 }
 async function joinLiveSession(code){
-  if(!sb){const ok=await connectSupabase();if(!ok){toast("Could not connect to the workshop server. Check your internet connection and try again.");return false}}
+  if(!sb){const ok=await connectSupabase();if(!ok){toast("Workshop server error: "+(lastSupabaseError||"connection failed"));return false}}
   try{
     const {data:sess,error}=await sb.from("game_sessions").select("*").eq("session_code",code).single();
     if(error||!sess){toast("Live session not found.");return false}
@@ -1094,25 +1184,73 @@ function dismissOverlay(){
 /* ------------------ DASHBOARD ------------------ */
 async function openChiefInspector(){
   setScreens("dashboard");
-  const ok=sb||await connectSupabase();
+  updateFacConnection(null,"Checking Supabase…");
+  const ok=sb ? true : await connectSupabase();
   $("dashLiveDot").className="live-dot"+(ok?" on":"");
-  $("dashMode").textContent=ok?"Supabase connected":"Local demo";
+  $("dashMode").textContent=ok?"Supabase connected":"Connection needed";
+  updateFacConnection(ok, ok ? "Ready to create or resume a live session." : lastSupabaseError);
+
   if(ok){
     const saved=localStorage.getItem(LS_FAC);
     if(saved){
-      const {data}=await sb.from("game_sessions").select("*").eq("session_code",saved).maybeSingle();
-      if(data){activeSession=data;activateSessionUI(data);subscribeDashboard(data.session_code);return}
+      const q=await sb.from("game_sessions").select("*").eq("session_code",saved).maybeSingle();
+      if(q.error){
+        console.error(q.error);
+        $("createSessionError").textContent=q.error.message||"Could not resume previous session.";
+        $("createSessionError").classList.remove("hidden");
+      }else if(q.data){
+        activeSession=q.data;activateSessionUI(q.data);subscribeDashboard(q.data.session_code);return;
+      }
     }
   }
   show("sessionCreator");hide("sessionActive");refreshDashboardLocal();
 }
 async function createLiveSession(){
-  if(!sb){const ok=await connectSupabase();if(!ok){toast("Could not connect to the workshop server. Check your internet connection.");return}}
-  const code=generateCode(),title=$("sessionTitle").value.trim()||"6P Innovation Workshop";
-  const row={session_code:code,title,facilitator_id:sbUser.id,control_state:{paused:false,message:"",nonce:0,leaderboardVisible:false,unlockThrough:0,revealNonce:0,forceFinal:false},created_at:nowISO()};
-  const {data,error}=await sb.from("game_sessions").insert(row).select().single();
-  if(error){console.error(error);toast("Could not create session. Run the setup SQL first.");return}
-  activeSession=data;localStorage.setItem(LS_FAC,code);activateSessionUI(data);subscribeDashboard(code);sfx("good");
+  const btn=$("createSessionBtn"), errBox=$("createSessionError");
+  if(errBox){errBox.classList.add("hidden");errBox.textContent="";}
+  if(btn){btn.disabled=true;btn.textContent="Creating secure live session…";}
+
+  try{
+    const ok=sb ? true : await connectSupabase();
+    if(!ok)throw new Error(lastSupabaseError||"Could not connect to Supabase.");
+    if(!sbUser)throw new Error("No authenticated workshop identity is available.");
+
+    const code=generateCode(),title=$("sessionTitle").value.trim()||"6P Innovation Workshop";
+    const row={
+      session_code:code,
+      title,
+      facilitator_id:sbUser.id,
+      control_state:{paused:false,message:"",nonce:0,leaderboardVisible:false,unlockThrough:0,revealNonce:0,forceFinal:false},
+      created_at:nowISO()
+    };
+
+    const result=await sb.from("game_sessions").insert(row).select().single();
+    if(result.error)throw result.error;
+    if(!result.data)throw new Error("Session insert returned no data.");
+
+    activeSession=result.data;
+    localStorage.setItem(LS_FAC,code);
+    activateSessionUI(result.data);
+    await subscribeDashboard(code);
+    sfx("good");
+    toast("Live session created successfully.");
+  }catch(e){
+    console.error("Create session error:",e);
+    const msg=[
+      e?.message,
+      e?.details,
+      e?.hint,
+      e?.code ? `Code: ${e.code}` : ""
+    ].filter(Boolean).join(" · ") || String(e);
+
+    if(errBox){
+      errBox.innerHTML="<strong>Could not create the live session.</strong><br>"+escapeHtml(msg);
+      errBox.classList.remove("hidden");
+    }
+    updateFacConnection(Boolean(sb&&sbUser), sb&&sbUser ? "Database connection exists; see the session error below." : msg);
+  }finally{
+    if(btn){btn.disabled=!(sb&&sbUser);btn.textContent="Create Live Session";}
+  }
 }
 function activateSessionUI(sess){
   hide("sessionCreator");show("sessionActive");hide("localControlNote");
@@ -1122,7 +1260,13 @@ function activateSessionUI(sess){
   renderQR(sess.session_code);
 }
 function participantLink(code){
-  const u=new URL(location.href);u.searchParams.set("session",code);return u.toString();
+  const u=new URL(location.href);
+  u.searchParams.set("session",code);
+  const cfg=loadSbSettings();
+  // These are public browser credentials, not secrets.
+  if(cfg?.url)u.searchParams.set("sburl",cfg.url);
+  if(cfg?.key)u.searchParams.set("sbkey",cfg.key);
+  return u.toString();
 }
 function renderQR(code){
   $("qrCode").innerHTML="";
@@ -1278,15 +1422,28 @@ async function clearBroadcast(){
 /* ------------------ BOOT ------------------ */
 document.addEventListener("DOMContentLoaded",async()=>{
   renderAvatars();loadState();
-  const qs=new URLSearchParams(location.search),sess=qs.get("session");
+  const qs=new URLSearchParams(location.search);
+  const sess=qs.get("session");
+  const qrUrl=qs.get("sburl");
+  const qrKey=qs.get("sbkey");
+
+  if(qrUrl&&qrKey){
+    localStorage.setItem(LS_SB,JSON.stringify({url:qrUrl,key:qrKey}));
+    // Remove public configuration from visible address bar after importing it.
+    const clean=new URL(location.href);
+    clean.searchParams.delete("sburl");
+    clean.searchParams.delete("sbkey");
+    history.replaceState({},document.title,clean.toString());
+  }
+
   if(sess)$("joinCode").value=sess.toUpperCase();
 
   const ok=await connectSupabase();
   const note=$("landingConnectionNote");
   if(note){
     note.innerHTML=ok
-      ? "<strong>✅ Workshop server ready.</strong> Scan the facilitator QR code or enter the live session code. No Supabase setup is needed on participant devices."
-      : "<strong>⚠ Workshop server unavailable.</strong> Check internet access, then refresh this page.";
+      ? "<strong>✅ Workshop server ready.</strong> Enter your team name and accept the case."
+      : "<strong>⚠ Workshop server connection failed.</strong><br><span class='small'>"+escapeHtml(lastSupabaseError||"Unknown Supabase error")+"</span>";
   }
 });
 </script>
